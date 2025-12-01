@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Waste Segregation System</title>
+    <style>
+        body { font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: flex-start; gap: 30px; padding: 20px; background-color: #f4f4f9; }
+        .main-container { display: flex; flex-direction: column; align-items: center; }
+        #video-feed img { border: 5px solid #333; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
+        .levels-container { width: 350px; padding: 20px; border: 1px solid #ccc; border-radius: 8px; background-color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h2 { border-bottom: 2px solid #ddd; padding-bottom: 10px; margin-top: 0; }
+        .bin-item { margin-bottom: 25px; }
+        .bin-label { font-weight: bold; margin-bottom: 5px; font-size: 1.1em; }
+        .bin-bar { height: 25px; background-color: #e0e0e0; border-radius: 5px; overflow: hidden; margin-top: 5px; }
+        .fill { background-color: #4CAF50; height: 100%; transition: width 0.5s ease-out; display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; }
+        .alert-active { background-color: #f44336 !important; }
+        .alert-message { color: red; font-weight: bold; margin-top: 5px; display: none; }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <h1>🗑️ Live Waste Segregation</h1>
+        <div id="video-feed">
+            <img src="{{ url_for('video_feed') }}" width="640" height="480" alt="Live Webcam Feed">
+        </div>
+    </div>
+
+    <div class="levels-container">
+        <h2>Bin Fill Levels (%)</h2>
+        {% for bin_name in labels %}
+        <div class="bin-item" id="{{ bin_name|lower }}-item">
+            <div class="bin-label">{{ bin_name }} Bin: <span id="{{ bin_name|lower }}-percent">0%</span></div>
+            <div class="bin-bar">
+                <div class="fill" id="{{ bin_name|lower }}-fill" style="width: 0%;"></div>
+            </div>
+            <div class="alert-message" id="{{ bin_name|lower }}-alert">⚠️ **PLEASE EMPTY BIN!** ⚠️</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <script>
+        const alertThreshold = {{ ALERT_PERCENT | default(90) }}; // Ensure this matches the Python variable
+
+        // Function to fetch and update bin levels dynamically
+        function updateLevels() {
+            fetch('/get_levels')
+                .then(response => response.json())
+                .then(data => {
+                    // Iterate over all categories
+                    for (const [binName, levelData] of Object.entries(data)) {
+                        const binId = binName.toLowerCase();
+                        const percent = levelData.percent;
+                        const alertStatus = levelData.alert;
+
+                        // 1. Update Percentage Text and Bar Width
+                        const percentSpan = document.getElementById(`${binId}-percent`);
+                        const fillBar = document.getElementById(`${binId}-fill`);
+                        const alertDiv = document.getElementById(`${binId}-alert`);
+
+                        if (percentSpan) percentSpan.textContent = `${percent}%`;
+                        if (fillBar) {
+                            fillBar.style.width = `${percent}%`;
+                            fillBar.style.backgroundColor = percent >= alertThreshold ? '#f44336' : '#4CAF50';
+                        }
+
+                        // 2. Show/Hide Alert Message (Pop-up style on the page)
+                        if (alertStatus) {
+                            alertDiv.style.display = 'block';
+                            // Optional: Add a class to make the whole bin item stand out
+                            document.getElementById(`${binId}-item`).style.border = '2px solid red'; 
+                        } else {
+                            alertDiv.style.display = 'none';
+                            document.getElementById(`${binId}-item`).style.border = 'none';
+                        }
+                    }
+                })
+                .catch(error => console.error('Error fetching levels:', error));
+        }
+
+        // Poll the server every 1 second to get the latest bin data
+        setInterval(updateLevels, 1000); 
+    </script>
+</body>
+</html>
